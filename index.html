@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceConnect - Audio Call App</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --secondary: #ec4899;
+            --accent: #06b6d4;
+            --bg-dark: #0f172a;
+            --bg-darker: #0a0e27;
+            --bg-light: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #cbd5e1;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --border: rgba(148, 163, 184, 0.2);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, var(--bg-darker) 0%, var(--bg-dark) 100%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            backdrop-filter: blur(20px);
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+            animation: slideIn 0.6s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            animation: fadeIn 0.8s ease-out 0.2s both;
+        }
+
+        .logo {
+            font-size: 48px;
+            margin-bottom: 12px;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent), var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .form-group {
+            margin-bottom: 24px;
+            animation: fadeIn 0.8s ease-out both;
+        }
+
+        .form-group:nth-child(2) { animation-delay: 0.3s; }
+        .form-group:nth-child(3) { animation-delay: 0.4s; }
+        .form-group:nth-child(4) { animation-delay: 0.5s; }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: rgba(30, 41, 59, 0.8);
+            color: var(--text-primary);
+            font-size: 14px;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: rgba(30, 41, 59, 1);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+
+        .button-group {
+            display: flex;
+            gap: 12px;
+            margin-top: 32px;
+        }
+
+        button {
+            flex: 1;
+            padding: 14px 24px;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            box-shadow: 0 10px 25px rgba(99, 102, 241, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(99, 102, 241, 0.4);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--error);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+        }
+
+        .btn-danger:hover {
+            background: rgba(239, 68, 68, 0.3);
+            border-color: var(--error);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, var(--success), #059669);
+            color: white;
+            box-shadow: 0 10px 25px rgba(16, 185, 129, 0.3);
+        }
+
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(16, 185, 129, 0.4);
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-top: 16px;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .status-badge.idle {
+            background: rgba(148, 163, 184, 0.2);
+            color: var(--text-secondary);
+        }
+
+        .status-badge.connected {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--success);
+        }
+
+        .status-badge.calling {
+            background: rgba(245, 158, 11, 0.2);
+            color: var(--warning);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .status-badge::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+            display: inline-block;
+            animation: inherit;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-top: 32px;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid var(--border);
+        }
+
+        .call-info {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 12px;
+            padding: 16px;
+            margin-top: 16px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        .user-list {
+            margin-top: 16px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .user-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px;
+            background: rgba(30, 41, 59, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .user-item:hover {
+            background: rgba(30, 41, 59, 0.8);
+            border-color: var(--primary);
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .user-details h3 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .user-details p {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .user-actions button {
+            padding: 6px 12px;
+            font-size: 12px;
+            margin-left: 8px;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 13px;
+            animation: slideDown 0.3s ease-out;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .alert.success {
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(16, 185, 129, 0.5);
+            color: var(--success);
+        }
+
+        .alert.error {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            color: var(--error);
+        }
+
+        .alert.info {
+            background: rgba(99, 102, 241, 0.2);
+            border: 1px solid rgba(99, 102, 241, 0.5);
+            color: var(--accent);
+        }
+
+        .loading {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid rgba(99, 102, 241, 0.3);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .timer {
+            font-size: 24px;
+            font-weight: 700;
+            text-align: center;
+            color: var(--accent);
+            margin-bottom: 16px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 24px;
+                border-radius: 16px;
+            }
+
+            .header h1 {
+                font-size: 24px;
+            }
+
+            .button-group {
+                flex-direction: column;
+            }
+
+            button {
+                width: 100%;
+            }
+        }
+
+        .scrollbar {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(99, 102, 241, 0.5) transparent;
+        }
+
+        .scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 3px;
+        }
+
+        .scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.7);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">📞</div>
+            <h1>VoiceConnect</h1>
+            <p>Crystal Clear Audio Calls</p>
+        </div>
+
+        <div id="alerts"></div>
+
+        <!-- Auth Section -->
+        <div id="authSection">
+            <div class="form-group">
+                <label for="authEmail">Email</label>
+                <input type="email" id="authEmail" placeholder="your@email.com">
+            </div>
+            <div class="form-group">
+                <label for="authPassword">Password</label>
+                <input type="password" id="authPassword" placeholder="••••••••">
+            </div>
+            <div class="button-group">
+                <button class="btn-primary" onclick="handleAuth('login')">Login</button>
+                <button class="btn-primary" onclick="handleAuth('signup')">Sign Up</button>
+            </div>
+        </div>
+
+        <!-- App Section -->
+        <div id="appSection" class="hidden">
+            <!-- Call Status -->
+            <div id="statusContainer">
+                <div class="status-badge idle" id="statusBadge">
+                    Ready
+                </div>
+            </div>
+
+            <!-- Timer -->
+            <div id="timerContainer" class="hidden">
+                <div class="timer" id="callTimer">00:00</div>
+            </div>
+
+            <!-- Active Call -->
+            <div id="activeCall" class="hidden">
+                <div class="call-info">
+                    <strong>In Call With:</strong> <span id="callWithName">-</span>
+                    <br>
+                    <strong>Duration:</strong> <span id="callDuration">00:00</span>
+                </div>
+            </div>
+
+            <!-- Create/Join Call -->
+            <div class="section-title">Start or Join a Call</div>
+            <div class="form-group">
+                <label for="recipientEmail">Recipient Email</label>
+                <input type="email" id="recipientEmail" placeholder="friend@email.com">
+            </div>
+            <div class="button-group">
+                <button class="btn-success" onclick="initiateCall()">Call</button>
+                <button class="btn-danger" onclick="endCall()" id="endCallBtn">End Call</button>
+            </div>
+
+            <!-- Users Online -->
+            <div class="section-title">Users Online</div>
+            <div class="user-list scrollbar" id="usersList"></div>
+
+            <!-- Call Invitations -->
+            <div id="invitationsSection" class="hidden">
+                <div class="section-title">Incoming Calls</div>
+                <div id="invitationsList"></div>
+            </div>
+
+            <!-- Active Calls -->
+            <div id="activeCallsSection" class="hidden">
+                <div class="section-title">Your Active Calls</div>
+                <div id="activeCallsList"></div>
+            </div>
+
+            <!-- Logout -->
+            <div class="button-group" style="margin-top: 32px;">
+                <button class="btn-danger" onclick="logout()">Logout</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== SUPABASE CONFIGURATION ====================
+        const SUPABASE_URL = 'https://gevhkmpynlwhxohvsszw.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdldmhrbXB5bmx3aHhvaHZzc3p3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzMTc5OTcsImV4cCI6MjA5Mzg5Mzk5N30.leq6VvuNVYoj_f2V8Qpk-4a0HneIE9YuDpxUW9Pd0_E';
+        
+        let supabase = null;
+        let currentUser = null;
+        let callState = {
+            isInCall: false,
+            callId: null,
+            peerId: null,
+            peerEmail: null,
+            callStartTime: null,
+            timerInterval: null
+        };
+
+        // ==================== INITIALIZATION ====================
+        async function initSupabase() {
+            supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            
+            // Check for existing session
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+                currentUser = session.user;
+                showAppSection();
+                setupRealtimeListeners();
+            } else {
+                showAuthSection();
+            }
+
+            // Setup auth state listener
+            supabase.auth.onAuthStateChange((event, session) => {
+                if (session) {
+                    currentUser = session.user;
+                    showAppSection();
+                    setupRealtimeListeners();
+                } else {
+                    currentUser = null;
+                    showAuthSection();
+                }
+            });
+        }
+
+        // ==================== AUTHENTICATION ====================
+        async function handleAuth(type) {
+            const email = document.getElementById('authEmail').value;
+            const password = document.getElementById('authPassword').value;
+
+            if (!email || !password) {
+                showAlert('Please fill in all fields', 'error');
+                return;
+            }
+
+            try {
+                let result;
+                if (type === 'login') {
+                    result = await supabase.auth.signInWithPassword({ email, password });
+                } else {
+                    result = await supabase.auth.signUp({ email, password });
+                    if (result.data.user && !result.error) {
+                        showAlert('Sign up successful! Please check your email to confirm.', 'success');
+                        return;
+                    }
+                }
+
+                if (result.error) {
+                    showAlert(result.error.message, 'error');
+                } else {
+                    showAlert(`${type === 'login' ? 'Logged in' : 'Signed up'} successfully!`, 'success');
+                    document.getElementById('authEmail').value = '';
+                    document.getElementById('authPassword').value = '';
+                }
+            } catch (error) {
+                showAlert('Authentication error: ' + error.message, 'error');
+            }
+        }
+
+        async function logout() {
+            try {
+                await supabase.auth.signOut();
+                callState = {
+                    isInCall: false,
+                    callId: null,
+                    peerId: null,
+                    peerEmail: null,
+                    callStartTime: null,
+                    timerInterval: null
+                };
+                if (callState.timerInterval) clearInterval(callState.timerInterval);
+                showAlert('Logged out successfully', 'success');
+            } catch (error) {
+                showAlert('Logout error: ' + error.message, 'error');
+            }
+        }
+
+        // ==================== CALL MANAGEMENT ====================
+        async function initiateCall() {
+            const recipientEmail = document.getElementById('recipientEmail').value;
+
+            if (!recipientEmail) {
+                showAlert('Please enter recipient email', 'error');
+                return;
+            }
+
+            if (recipientEmail === currentUser.email) {
+                showAlert('Cannot call yourself', 'error');
+                return;
+            }
+
+            try {
+                // Create call record
+                const { data, error } = await supabase
+                    .from('calls')
+                    .insert({
+                        caller_id: currentUser.id,
+                        caller_email: currentUser.email,
+                        recipient_email: recipientEmail,
+                        status: 'pending',
+                        started_at: new Date().toISOString()
+                    })
+                    .select()
+                    .single();
+
+                if (error) throw error;
+
+                callState.callId = data.id;
+                callState.peerEmail = recipientEmail;
+                updateStatus('calling');
+                showAlert(`Calling ${recipientEmail}...`, 'info');
+                
+                document.getElementById('recipientEmail').value = '';
+            } catch (error) {
+                showAlert('Error initiating call: ' + error.message, 'error');
+            }
+        }
+
+        async function endCall() {
+            if (!callState.callId) {
+                showAlert('No active call', 'error');
+                return;
+            }
+
+            try {
+                const { error } = await supabase
+                    .from('calls')
+                    .update({ status: 'ended', ended_at: new Date().toISOString() })
+                    .eq('id', callState.callId);
+
+                if (error) throw error;
+
+                resetCallState();
+                showAlert('Call ended', 'info');
+            } catch (error) {
+                showAlert('Error ending call: ' + error.message, 'error');
+            }
+        }
+
+        async function acceptCall(callId, callerEmail) {
+            try {
+                const { error } = await supabase
+                    .from('calls')
+                    .update({ status: 'active' })
+                    .eq('id', callId);
+
+                if (error) throw error;
+
+                callState.callId = callId;
+                callState.peerEmail = callerEmail;
+                callState.isInCall = true;
+                callState.callStartTime = new Date();
+                startCallTimer();
+                updateActiveCall();
+                updateStatus('connected');
+                showAlert(`Connected to ${callerEmail}`, 'success');
+            } catch (error) {
+                showAlert('Error accepting call: ' + error.message, 'error');
+            }
+        }
+
+        async function rejectCall(callId) {
+            try {
+                const { error } = await supabase
+                    .from('calls')
+                    .update({ status: 'rejected' })
+                    .eq('id', callId);
+
+                if (error) throw error;
+
+                showAlert('Call rejected', 'info');
+            } catch (error) {
+                showAlert('Error rejecting call: ' + error.message, 'error');
+            }
+        }
+
+        // ==================== REALTIME LISTENERS ====================
+        function setupRealtimeListeners() {
+            // Listen for incoming calls
+            const callsChannel = supabase
+                .channel('calls-channel')
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'calls' },
+                    (payload) => {
+                        handleCallUpdate(payload);
+                    }
+                )
+                .subscribe();
+
+            // Listen for user presence
+            loadOnlineUsers();
+            setInterval(loadOnlineUsers, 3000);
+        }
+
+        function handleCallUpdate(payload) {
+            const call = payload.new;
+
+            if (call.recipient_email === currentUser.email && call.status === 'pending') {
+                showIncomingCall(call);
+            }
+
+            if (call.status === 'active' && call.id === callState.callId) {
+                callState.isInCall = true;
+                callState.callStartTime = new Date();
+                startCallTimer();
+                updateActiveCall();
+                updateStatus('connected');
+            }
+
+            if (call.status === 'ended' && call.id === callState.callId) {
+                resetCallState();
+                updateStatus('idle');
+            }
+        }
+
+        function showIncomingCall(call) {
+            const invitationsList = document.getElementById('invitationsList');
+            const invitationsSection = document.getElementById('invitationsSection');
+            invitationsSection.classList.remove('hidden');
+
+            const callElement = document.createElement('div');
+            callElement.className = 'user-item';
+            callElement.innerHTML = `
+                <div class="user-info">
+                    <div class="user-avatar">${call.caller_email.charAt(0).toUpperCase()}</div>
+                    <div class="user-details">
+                        <h3>${call.caller_email}</h3>
+                        <p>Incoming call</p>
+                    </div>
+                </div>
+                <div class="user-actions">
+                    <button class="btn-success" style="padding: 6px 12px; font-size: 12px;" onclick="acceptCall('${call.id}', '${call.caller_email}')">Accept</button>
+                    <button class="btn-danger" style="padding: 6px 12px; font-size: 12px;" onclick="rejectCall('${call.id}')">Reject</button>
+                </div>
+            `;
+            invitationsList.appendChild(callElement);
+
+            setTimeout(() => {
+                callElement.remove();
+                if (invitationsList.children.length === 0) {
+                    invitationsSection.classList.add('hidden');
+                }
+            }, 30000);
+        }
+
+        async function loadOnlineUsers() {
+            try {
+                // Mark current user as online
+                await supabase
+                    .from('user_presence')
+                    .upsert({
+                        user_id: currentUser.id,
+                        email: currentUser.email,
+                        last_seen: new Date().toISOString(),
+                        is_online: true
+                    });
+
+                // Load other online users
+                const { data: users, error } = await supabase
+                    .from('user_presence')
+                    .select('*')
+                    .neq('user_id', currentUser.id)
+                    .gt('last_seen', new Date(Date.now() - 5 * 60000).toISOString());
+
+                if (error) throw error;
+
+                displayOnlineUsers(users || []);
+            } catch (error) {
+                console.error('Error loading users:', error);
+            }
+        }
+
+        function displayOnlineUsers(users) {
+            const usersList = document.getElementById('usersList');
+            usersList.innerHTML = '';
+
+            if (users.length === 0) {
+                usersList.innerHTML = '<div class="call-info">No users online</div>';
+                return;
+            }
+
+            users.forEach(user => {
+                const userElement = document.createElement('div');
+                userElement.className = 'user-item';
+                userElement.innerHTML = `
+                    <div class="user-info">
+                        <div class="user-avatar">${user.email.charAt(0).toUpperCase()}</div>
+                        <div class="user-details">
+                            <h3>${user.email}</h3>
+                            <p>Online now</p>
+                        </div>
+                    </div>
+                    <div class="user-actions">
+                        <button class="btn-success" style="padding: 6px 12px; font-size: 12px;" onclick="document.getElementById('recipientEmail').value = '${user.email}'; initiateCall()">Call</button>
+                    </div>
+                `;
+                usersList.appendChild(userElement);
+            });
+        }
+
+        // ==================== UI HELPERS ====================
+        function updateStatus(status) {
+            const badge = document.getElementById('statusBadge');
+            badge.className = `status-badge ${status}`;
+            
+            const statusText = {
+                idle: '✓ Ready',
+                calling: '📞 Calling...',
+                connected: '✓ Connected'
+            };
+            
+            badge.textContent = statusText[status] || 'Ready';
+        }
+
+        function startCallTimer() {
+            const timerContainer = document.getElementById('timerContainer');
+            timerContainer.classList.remove('hidden');
+            document.getElementById('activeCall').classList.remove('hidden');
+
+            clearInterval(callState.timerInterval);
+            callState.timerInterval = setInterval(() => {
+                if (callState.callStartTime) {
+                    const elapsed = Math.floor((new Date() - callState.callStartTime) / 1000);
+                    const minutes = Math.floor(elapsed / 60);
+                    const seconds = elapsed % 60;
+                    document.getElementById('callTimer').textContent = 
+                        `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                }
+            }, 1000);
+        }
+
+        function updateActiveCall() {
+            document.getElementById('callWithName').textContent = callState.peerEmail;
+            document.getElementById('activeCall').classList.remove('hidden');
+        }
+
+        function resetCallState() {
+            callState.isInCall = false;
+            callState.callId = null;
+            callState.peerId = null;
+            callState.peerEmail = null;
+            callState.callStartTime = null;
+            
+            if (callState.timerInterval) {
+                clearInterval(callState.timerInterval);
+            }
+            
+            document.getElementById('timerContainer').classList.add('hidden');
+            document.getElementById('activeCall').classList.add('hidden');
+            document.getElementById('recipientEmail').value = '';
+        }
+
+        function showAuthSection() {
+            document.getElementById('authSection').classList.remove('hidden');
+            document.getElementById('appSection').classList.add('hidden');
+        }
+
+        function showAppSection() {
+            document.getElementById('authSection').classList.add('hidden');
+            document.getElementById('appSection').classList.remove('hidden');
+        }
+
+        function showAlert(message, type = 'info') {
+            const alertsContainer = document.getElementById('alerts');
+            const alert = document.createElement('div');
+            alert.className = `alert ${type}`;
+            alert.textContent = message;
+            alertsContainer.appendChild(alert);
+
+            setTimeout(() => {
+                alert.remove();
+            }, 4000);
+        }
+
+        // ==================== STARTUP ====================
+        document.addEventListener('DOMContentLoaded', initSupabase);
+    </script>
+</body>
+</html>
