@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>👌VoiceConnect - Audio Call App</title>
+    <title>VoiceConnect - Audio Call App</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📞</text></svg>">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
@@ -353,20 +353,6 @@
             color: var(--accent);
         }
 
-        .loading {
-            display: inline-block;
-            width: 12px;
-            height: 12px;
-            border: 2px solid rgba(99, 102, 241, 0.3);
-            border-top-color: var(--primary);
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
         .hidden {
             display: none !important;
         }
@@ -378,6 +364,17 @@
             color: var(--accent);
             margin-bottom: 16px;
             font-variant-numeric: tabular-nums;
+        }
+
+        .username-display {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            text-align: center;
+            font-weight: 600;
+            color: var(--accent);
         }
 
         @media (max-width: 480px) {
@@ -432,24 +429,24 @@
 
         <div id="alerts"></div>
 
-        <!-- Auth Section -->
-        <div id="authSection">
+        <!-- Username Setup Section -->
+        <div id="usernameSection">
             <div class="form-group">
-                <label for="authEmail">Email</label>
-                <input type="email" id="authEmail" placeholder="your@email.com">
-            </div>
-            <div class="form-group">
-                <label for="authPassword">Password</label>
-                <input type="password" id="authPassword" placeholder="••••••••">
+                <label for="username">Your Name</label>
+                <input type="text" id="username" placeholder="Enter your name" value="">
             </div>
             <div class="button-group">
-                <button class="btn-primary" onclick="window.app.handleAuth('login')">Login</button>
-                <button class="btn-primary" onclick="window.app.handleAuth('signup')">Sign Up</button>
+                <button class="btn-primary" onclick="window.app.setUsername()">Continue</button>
             </div>
         </div>
 
         <!-- App Section -->
         <div id="appSection" class="hidden">
+            <!-- User Info -->
+            <div class="username-display">
+                👤 <span id="currentUsername">User</span>
+            </div>
+
             <!-- Call Status -->
             <div id="statusContainer">
                 <div class="status-badge idle" id="statusBadge">
@@ -474,8 +471,8 @@
             <!-- Create/Join Call -->
             <div class="section-title">Start or Join a Call</div>
             <div class="form-group">
-                <label for="recipientEmail">Recipient Email</label>
-                <input type="email" id="recipientEmail" placeholder="friend@email.com">
+                <label for="recipientName">Recipient Name</label>
+                <input type="text" id="recipientName" placeholder="friend's name">
             </div>
             <div class="button-group">
                 <button class="btn-success" onclick="window.app.initiateCall()">Call</button>
@@ -492,15 +489,9 @@
                 <div id="invitationsList"></div>
             </div>
 
-            <!-- Active Calls -->
-            <div id="activeCallsSection" class="hidden">
-                <div class="section-title">Your Active Calls</div>
-                <div id="activeCallsList"></div>
-            </div>
-
-            <!-- Logout -->
+            <!-- Change User -->
             <div class="button-group" style="margin-top: 32px;">
-                <button class="btn-danger" onclick="window.app.logout()">Logout</button>
+                <button class="btn-danger" onclick="window.app.changeUser()">Change User</button>
             </div>
         </div>
     </div>
@@ -509,17 +500,16 @@
         // ==================== APP NAMESPACE ====================
         window.app = {};
 
-        // ==================== SUPABASE CONFIGURATION ====================
+        // ==================== SUPABASE CONFIGURATION ==== 
         const SUPABASE_URL = 'https://gevhkmpynlwhxohvsszw.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdldmhrbXB5bmx3aHhvaHZzc3p3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgzMTc5OTcsImV4cCI6MjA5Mzg5Mzk5N30.leq6VvuNVYoj_f2V8Qpk-4a0HneIE9YuDpxUW9Pd0_E';
         
         let supabaseClient = null;
-        let currentUser = null;
+        let currentUsername = null;
         let callState = {
             isInCall: false,
             callId: null,
-            peerId: null,
-            peerEmail: null,
+            peerName: null,
             callStartTime: null,
             timerInterval: null
         };
@@ -528,91 +518,82 @@
         async function initSupabase() {
             supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
             
-            // Check for existing session
-            const { data: { session } } = await supabaseClient.auth.getSession();
-            if (session) {
-                currentUser = session.user;
+            // Check if username is saved
+            const savedUsername = localStorage.getItem('voiceConnectUsername');
+            if (savedUsername) {
+                currentUsername = savedUsername;
                 showAppSection();
                 setupRealtimeListeners();
             } else {
-                showAuthSection();
+                showUsernameSection();
             }
-
-            // Setup auth state listener
-            supabaseClient.auth.onAuthStateChange((event, session) => {
-                if (session) {
-                    currentUser = session.user;
-                    showAppSection();
-                    setupRealtimeListeners();
-                } else {
-                    currentUser = null;
-                    showAuthSection();
-                }
-            });
         }
 
-        // ==================== AUTHENTICATION ====================
-        window.app.handleAuth = async function(type) {
-            const email = document.getElementById('authEmail').value;
-            const password = document.getElementById('authPassword').value;
+        // ==================== USERNAME MANAGEMENT ====================
+        window.app.setUsername = async function() {
+            const username = document.getElementById('username').value.trim();
 
-            if (!email || !password) {
-                showAlert('Please fill in all fields', 'error');
+            if (!username) {
+                showAlert('Please enter a name', 'error');
+                return;
+            }
+
+            if (username.length < 2) {
+                showAlert('Name must be at least 2 characters', 'error');
                 return;
             }
 
             try {
-                let result;
-                if (type === 'login') {
-                    result = await supabaseClient.auth.signInWithPassword({ email, password });
-                } else {
-                    result = await supabaseClient.auth.signUp({ email, password });
-                    if (result.data.user && !result.error) {
-                        showAlert('Sign up successful! Please check your email to confirm.', 'success');
-                        return;
-                    }
-                }
+                // Save username locally
+                localStorage.setItem('voiceConnectUsername', username);
+                currentUsername = username;
 
-                if (result.error) {
-                    showAlert(result.error.message, 'error');
-                } else {
-                    showAlert(`${type === 'login' ? 'Logged in' : 'Signed up'} successfully!`, 'success');
-                    document.getElementById('authEmail').value = '';
-                    document.getElementById('authPassword').value = '';
-                }
+                // Mark user as online in Supabase
+                const { error } = await supabaseClient
+                    .from('user_presence')
+                    .upsert({
+                        username: username,
+                        last_seen: new Date().toISOString(),
+                        is_online: true
+                    }, { onConflict: 'username' });
+
+                if (error) throw error;
+
+                showAppSection();
+                setupRealtimeListeners();
+                showAlert(`Welcome, ${username}!`, 'success');
             } catch (error) {
-                showAlert('Authentication error: ' + error.message, 'error');
+                showAlert('Error setting username: ' + error.message, 'error');
             }
         };
 
-        window.app.logout = async function() {
-            try {
-                await supabaseClient.auth.signOut();
-                callState = {
-                    isInCall: false,
-                    callId: null,
-                    peerId: null,
-                    peerEmail: null,
-                    callStartTime: null,
-                    timerInterval: null
-                };
-                if (callState.timerInterval) clearInterval(callState.timerInterval);
-                showAlert('Logged out successfully', 'success');
-            } catch (error) {
-                showAlert('Logout error: ' + error.message, 'error');
-            }
+        window.app.changeUser = function() {
+            localStorage.removeItem('voiceConnectUsername');
+            currentUsername = null;
+            callState = {
+                isInCall: false,
+                callId: null,
+                peerName: null,
+                callStartTime: null,
+                timerInterval: null
+            };
+            if (callState.timerInterval) clearInterval(callState.timerInterval);
+            
+            document.getElementById('username').value = '';
+            showUsernameSection();
+            showAlert('User changed', 'info');
         };
 
         // ==================== CALL MANAGEMENT ====================
         window.app.initiateCall = async function() {
-            const recipientEmail = document.getElementById('recipientEmail').value;
+            const recipientName = document.getElementById('recipientName').value.trim();
 
-            if (!recipientEmail) {
-                showAlert('Please enter recipient email', 'error');
+            if (!recipientName) {
+                showAlert('Please enter recipient name', 'error');
                 return;
             }
 
-            if (recipientEmail === currentUser.email) {
+            if (recipientName === currentUsername) {
                 showAlert('Cannot call yourself', 'error');
                 return;
             }
@@ -622,9 +603,8 @@
                 const { data, error } = await supabaseClient
                     .from('calls')
                     .insert({
-                        caller_id: currentUser.id,
-                        caller_email: currentUser.email,
-                        recipient_email: recipientEmail,
+                        caller_name: currentUsername,
+                        recipient_name: recipientName,
                         status: 'pending',
                         started_at: new Date().toISOString()
                     })
@@ -634,11 +614,11 @@
                 if (error) throw error;
 
                 callState.callId = data.id;
-                callState.peerEmail = recipientEmail;
+                callState.peerName = recipientName;
                 updateStatus('calling');
-                showAlert(`Calling ${recipientEmail}...`, 'info');
+                showAlert(`Calling ${recipientName}...`, 'info');
                 
-                document.getElementById('recipientEmail').value = '';
+                document.getElementById('recipientName').value = '';
             } catch (error) {
                 showAlert('Error initiating call: ' + error.message, 'error');
             }
@@ -659,13 +639,14 @@
                 if (error) throw error;
 
                 resetCallState();
+                updateStatus('idle');
                 showAlert('Call ended', 'info');
             } catch (error) {
                 showAlert('Error ending call: ' + error.message, 'error');
             }
         };
 
-        async function acceptCall(callId, callerEmail) {
+        async function acceptCall(callId, callerName) {
             try {
                 const { error } = await supabaseClient
                     .from('calls')
@@ -675,13 +656,13 @@
                 if (error) throw error;
 
                 callState.callId = callId;
-                callState.peerEmail = callerEmail;
+                callState.peerName = callerName;
                 callState.isInCall = true;
                 callState.callStartTime = new Date();
                 startCallTimer();
                 updateActiveCall();
                 updateStatus('connected');
-                showAlert(`Connected to ${callerEmail}`, 'success');
+                showAlert(`Connected to ${callerName}`, 'success');
             } catch (error) {
                 showAlert('Error accepting call: ' + error.message, 'error');
             }
@@ -724,7 +705,7 @@
         function handleCallUpdate(payload) {
             const call = payload.new;
 
-            if (call.recipient_email === currentUser.email && call.status === 'pending') {
+            if (call.recipient_name === currentUsername && call.status === 'pending') {
                 showIncomingCall(call);
             }
 
@@ -751,14 +732,14 @@
             callElement.className = 'user-item';
             callElement.innerHTML = `
                 <div class="user-info">
-                    <div class="user-avatar">${call.caller_email.charAt(0).toUpperCase()}</div>
+                    <div class="user-avatar">${call.caller_name.charAt(0).toUpperCase()}</div>
                     <div class="user-details">
-                        <h3>${call.caller_email}</h3>
+                        <h3>${call.caller_name}</h3>
                         <p>Incoming call</p>
                     </div>
                 </div>
                 <div class="user-actions">
-                    <button class="btn-success" style="padding: 6px 12px; font-size: 12px;" onclick="acceptCall('${call.id}', '${call.caller_email}')">Accept</button>
+                    <button class="btn-success" style="padding: 6px 12px; font-size: 12px;" onclick="acceptCall('${call.id}', '${call.caller_name}')">Accept</button>
                     <button class="btn-danger" style="padding: 6px 12px; font-size: 12px;" onclick="rejectCall('${call.id}')">Reject</button>
                 </div>
             `;
@@ -778,17 +759,16 @@
                 await supabaseClient
                     .from('user_presence')
                     .upsert({
-                        user_id: currentUser.id,
-                        email: currentUser.email,
+                        username: currentUsername,
                         last_seen: new Date().toISOString(),
                         is_online: true
-                    });
+                    }, { onConflict: 'username' });
 
                 // Load other online users
                 const { data: users, error } = await supabaseClient
                     .from('user_presence')
                     .select('*')
-                    .neq('user_id', currentUser.id)
+                    .neq('username', currentUsername)
                     .gt('last_seen', new Date(Date.now() - 5 * 60000).toISOString());
 
                 if (error) throw error;
@@ -813,14 +793,14 @@
                 userElement.className = 'user-item';
                 userElement.innerHTML = `
                     <div class="user-info">
-                        <div class="user-avatar">${user.email.charAt(0).toUpperCase()}</div>
+                        <div class="user-avatar">${user.username.charAt(0).toUpperCase()}</div>
                         <div class="user-details">
-                            <h3>${user.email}</h3>
+                            <h3>${user.username}</h3>
                             <p>Online now</p>
                         </div>
                     </div>
                     <div class="user-actions">
-                        <button class="btn-success" style="padding: 6px 12px; font-size: 12px;" onclick="document.getElementById('recipientEmail').value = '${user.email}'; window.app.initiateCall()">Call</button>
+                        <button class="btn-success" style="padding: 6px 12px; font-size: 12px;" onclick="document.getElementById('recipientName').value = '${user.username}'; window.app.initiateCall()">Call</button>
                     </div>
                 `;
                 usersList.appendChild(userElement);
@@ -859,15 +839,14 @@
         }
 
         function updateActiveCall() {
-            document.getElementById('callWithName').textContent = callState.peerEmail;
+            document.getElementById('callWithName').textContent = callState.peerName;
             document.getElementById('activeCall').classList.remove('hidden');
         }
 
         function resetCallState() {
             callState.isInCall = false;
             callState.callId = null;
-            callState.peerId = null;
-            callState.peerEmail = null;
+            callState.peerName = null;
             callState.callStartTime = null;
             
             if (callState.timerInterval) {
@@ -876,17 +855,18 @@
             
             document.getElementById('timerContainer').classList.add('hidden');
             document.getElementById('activeCall').classList.add('hidden');
-            document.getElementById('recipientEmail').value = '';
+            document.getElementById('recipientName').value = '';
         }
 
-        function showAuthSection() {
-            document.getElementById('authSection').classList.remove('hidden');
+        function showUsernameSection() {
+            document.getElementById('usernameSection').classList.remove('hidden');
             document.getElementById('appSection').classList.add('hidden');
         }
 
         function showAppSection() {
-            document.getElementById('authSection').classList.add('hidden');
+            document.getElementById('usernameSection').classList.add('hidden');
             document.getElementById('appSection').classList.remove('hidden');
+            document.getElementById('currentUsername').textContent = currentUsername;
         }
 
         function showAlert(message, type = 'info') {
